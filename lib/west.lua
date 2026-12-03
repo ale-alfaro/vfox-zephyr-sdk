@@ -84,10 +84,11 @@ function M.install(ctx)
             }, " "))
         Utils.inf("Created new plugin west shim based on requiements", { plugin_west = plugin_west })
     end
+    -- Link, not move: the shim is tracked in the plugin, and a rename fails across filesystems.
     local installation_west = Utils.fs.join_path(install_path, "west")
-    os.rename(plugin_west, installation_west)
-    os.rename(plugin_west .. ".lock", installation_west .. ".lock")
-    Utils.inf("Copied west shim to installation", { src = plugin_west, dst = installation_west })
+    Utils.file.symlink(plugin_west, installation_west)
+    Utils.file.symlink(plugin_west .. ".lock", installation_west .. ".lock")
+    Utils.inf("Linked west shim into installation", { src = plugin_west, dst = installation_west })
 end
 
 --- Returns environment variables for the west shim.
