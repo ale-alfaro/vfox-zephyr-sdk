@@ -21,6 +21,8 @@ else
     export MISE_DATA_DIR=$test_dir/data MISE_CACHE_DIR=$test_dir/cache MISE_STATE_DIR=$test_dir/state
     export MISE_ENV_CACHE=0 MISE_YES=1
     unset MISE_ENV MISE_SAFE MISE_DISABLE_BACKENDS
+    # Shims from the real MISE_DATA_DIR resolve against the empty test one and fail.
+    PATH=$(tr ':' '\n' <<<"$PATH" | rg -v '/mise/shims$' | paste -sd:)
 
     [[ $toolchain == *@latest ]] && compat=v4.4 || compat=v3.7
     ws=$test_dir/workspace
@@ -30,7 +32,7 @@ else
     cd "$ws"
 
     mise plugins link "$plug" "$MISE_CONFIG_ROOT"
-    mise use uv cmake
+    mise use uv cmake ccache
 fi
 
 # Each tool: versions list, install, and its main binary runs. No associative arrays: macOS runners have bash 3.2.

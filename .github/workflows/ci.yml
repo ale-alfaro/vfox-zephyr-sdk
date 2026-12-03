@@ -115,6 +115,7 @@ jobs:
             [tools]
             uv = "latest"
             cmake = "latest"
+            ccache = "latest"
 
             [tasks.bootstrap]
             # No --force: a pre-existing plugin means state leaked into the runner, which should fail loudly.
