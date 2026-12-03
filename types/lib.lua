@@ -20,20 +20,7 @@
 ---
 ---
 ---@class ToolchainBundle
----@field asset_name string
 ---@field version string
----@field checksum string
----@field download_url string
----@field created_at? string Release date, RFC 3339
-
----
----@class ZephyrSdkAsset : ToolchainBundle
----@field github_asset_url string
-
----@alias AssetMap table<ZephyrSdkOsType, table<ZephyrSdkArchType, ZephyrSdkAsset>> Release assets
----@class ZephyrSdkRelease
----@field tag_name string Release tag (e.g. "v0.17.0")
----@field minimal_assets AssetMap
 ---
 ---@class ZephyrSdkToolOptions
 ---@field target table<string,{target_triple:string}> Toolchain passed to `setup.sh -t` (e.g. "arm-zephyr-eabi")
@@ -135,34 +122,15 @@ Utils.http = {}
 
 -- net module (extends http) ------------------------------------------
 
----@alias GhApiRequestType
----| 'GET'
----| 'DOWNLOAD'
----
----@class GhApiOpts
----@field reqType GhApiRequestType
----@field token? string
----
----@class GhListReleasesPayload
----@field name string
----@field tag_name string
----@field draft boolean
----@field prerelease boolean
----
 ---@class ReleasesConstraints
 ---@field version? {min:Version,max:Version}
 ---@field prereleases?  boolean
----
----@class GithubReleasesConstraints : ReleasesConstraints
----@field drafts? boolean
 
 ---@class Utils.net : Utils.http
 ---@field platform_create_string fun(template: string, exttype?: string): string Substitute platform placeholders
----@field github_asset_download fun(repo: string, asset_id: string, install_path: string, download_path: string): string Download GitHub release asset
----@field gh_api fun(repo: string, components:string, opts?:GhApiOpts): HttpRequestOpts
+---@field download_with_progress fun(url: string, dest: string, headers?: table<string, string>): boolean, string?
 ---@field archived_asset_download fun(url: string, install_dir: string, download_dir: string, asset_opts?: table): string? Download and extract archive
 ---@field executable_asset_download fun(url: string, install_dir: string, exe_name?: string): string? Download executable
----@field get_json_payload fun(request: string|HttpRequestOpts, filter_fn?: function, key_to_filter?: string): table? Fetch and parse JSON
 ---@field decompress_strip_components fun(archive_path:string, install_dir:string, root_dir:string):string?
 Utils.net = {}
 
@@ -207,12 +175,10 @@ Utils.cmd = {}
 Utils.sh = {}
 
 -- store module -------------------------------------------------------
----@alias AssetBundleFetchFn fun():table<Version,ToolchainBundle>
+---@alias AssetBundleFetchFn fun():table<Version,ToolchainBundle>?
 ---@class Utils.store
 ---@field store_table fun(data: table, store_name: string): string? Write table to JSON store
 ---@field fetch_versions fun(store_name:string,fetch_fn:AssetBundleFetchFn):string[]
----@field fetch_release_dates fun(store_name:string,fetch_fn:AssetBundleFetchFn):table<string,string>
----@field fetch_toolchain_asset fun(store_name:string, fetch_fn:AssetBundleFetchFn, version:string):ToolchainBundle?
 Utils.store = {}
 
 -- semver module ------------------------------------------------------

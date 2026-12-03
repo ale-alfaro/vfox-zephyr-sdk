@@ -73,8 +73,12 @@ local function read_store(store_name, fetch_fn)
         Utils.dbg("Fetching new bundle store")
         local bundles = fetch_fn()
         if not bundles then
-            Utils.wrn("Could not fetch bundles online")
-            return nil
+            if not Utils.fs.exists(store_json) then
+                Utils.wrn("Could not fetch bundles online")
+                return nil
+            end
+            Utils.wrn("Could not fetch bundles online, using the stale cache", { store = store_json })
+            return json.decode(Utils.file.read(store_json))
         end
         for _, bundle in Utils.semver.spairs(bundles) do
             store[bundle.version] = bundle
@@ -91,25 +95,5 @@ function M.fetch_versions(store_name, fetch_fn)
     local versions = Utils.tbl_keys(assets or {})
     Utils.dbg("Versions", { versions = versions })
     return versions
-end
-
----@param store_name string
----@param fetch_fn   AssetBundleFetchFn
----@return table<Version, string> dates
-function M.fetch_release_dates(store_name, fetch_fn)
-    local dates = {}
-    for version, bundle in pairs(read_store(store_name, fetch_fn) or {}) do
-        dates[version] = bundle.created_at
-    end
-    return dates
-end
-
----@param store_name string
----@param fetch_fn   AssetBundleFetchFn
----@param version    string
----@return ToolchainBundle?
-function M.fetch_toolchain_asset(store_name, fetch_fn, version)
-    local assets = read_store(store_name, fetch_fn) or {}
-    return assets[version]
 end
 return M
