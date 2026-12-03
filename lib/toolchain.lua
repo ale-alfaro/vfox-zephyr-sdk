@@ -3,7 +3,7 @@ local M = {}
 
 ---@class M.toolchains: table<string, string>
 
-local GITHUB_REPO = "zephyrproject-rtos/sdk-ng"
+local REPO_URL = "https://github.com/zephyrproject-rtos/sdk-ng"
 local MIN_VERSION = "0.17.0"
 -- The SDK only ships an LLVM/Clang toolchain from 1.0.0 onwards.
 local LLVM_MIN_VERSION = "1.0.0"
@@ -13,46 +13,22 @@ local LLVM_MIN_VERSION = "1.0.0"
 local DEFAULT_TARGET = "arm-zephyr-eabi"
 local STORE_KEY = "zephyr_minimal_toolchains"
 
---- Fetch available SDK release versions from GitHub.
---- Filters out pre-releases, drafts, and versions below MIN_VERSION.
-local github_fetch_releases = function()
-    ---@as AssetBundleFetchFn
-    local request = Utils.net.gh_api(GITHUB_REPO, "releases", { reqType = "GET" })
-
-    local bundles = Utils.net.get_json_payload(request, function(bundle)
-        ---@as ToolchainBundle[]?
-        if bundle["tag_name"] then
-            return Utils.semver.check_version(bundle.tag_name, {
-                version = { min = MIN_VERSION },
-                prerelease = false,
-            })
-        end
-        return false
-    end)
-    if type(bundles) ~= "table" or #bundles == 0 then
-        error("JSON payload did not have any content ")
-    end
-    local releases = {} ---@as table<Version, ToolchainBundle>
-    local ext = (Utils.os() == "windows") and ".7z" or ".tar.xz"
-    local asset_pattern = Utils.platform_create_string("_{os}-{arch}_minimal{ext}", {
-        exttype = "archive",
-        override = {
-            ["{ext}"] = ext,
-        },
+--- Release versions from the repo's git tags: no GitHub API, so no token and no rate limit.
+--- The user's git config is ignored so an `insteadOf` rewrite (e.g. https -> ssh) can't reroute it.
+---@return table<Version, ToolchainBundle>?
+local function fetch_releases()
+    local out = Utils.sh.exec({ "git", "ls-remote", "--tags", "--refs", REPO_URL }, {
+        timeout = 60,
+        env = { GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_TERMINAL_PROMPT = "0" },
     })
-    for _, release in ipairs(bundles) do
-        local version = release.tag_name:gsub("^v", "")
-        local assets = release.assets or {}
-        for _, asset in ipairs(assets) do
-            if asset.name ~= nil and Utils.strings.has_suffix(asset.name, asset_pattern) then
-                releases[version] = {
-                    name = asset.name,
-                    version = version,
-                    download_url = asset.browser_download_url or asset.url,
-                    checksum = asset.digest,
-                    created_at = release.published_at,
-                }
-            end
+    if not out then
+        return nil
+    end
+    local releases = {}
+    for tag in out:gmatch("refs/tags/(%S+)") do
+        if Utils.semver.check_version(tag, { version = { min = MIN_VERSION } }) then
+            local version = tag:gsub("^v", "")
+            releases[version] = { version = version }
         end
     end
     return releases
@@ -62,11 +38,20 @@ end
 ---@return string[] versions
 M.list_versions = function(ctx)
     Utils.validate_ctx(ctx, "list-versions")
-    return Utils.store.fetch_versions(STORE_KEY, github_fetch_releases)
+    return Utils.store.fetch_versions(STORE_KEY, fetch_releases)
 end
 
-M.release_dates = function()
-    return Utils.store.fetch_release_dates(STORE_KEY, github_fetch_releases)
+--- Raise unless `file` matches its entry in the release's sha256.sum.
+---@param version string
+---@param file    string
+local function verify_checksum(version, file)
+    local name = Utils.fs.basename(file)
+    local sums = require("http").get({ url = REPO_URL .. "/releases/download/v" .. version .. "/sha256.sum" })
+    local want = sums.status_code == 200 and (sums.body .. "\n"):match("(%x+)%s+" .. name:gsub("%p", "%%%0") .. "\n")
+    if not want then
+        Utils.fatal("No checksum for " .. name .. " in the release's sha256.sum", { status = sums.status_code })
+    end
+    require("checksum").verify(file, "sha256:" .. want)
 end
 
 --- SDK >= 1.0.0 nests the GNU toolchains under `gnu/`.
@@ -92,17 +77,20 @@ function M.install(ctx)
     if llvm and Utils.semver.compare(version, LLVM_MIN_VERSION) < 0 then
         Utils.fatal("The llvm option requires Zephyr SDK >= " .. LLVM_MIN_VERSION, { version = version })
     end
-    local asset = Utils.store.fetch_toolchain_asset(STORE_KEY, github_fetch_releases, version)
-
-    if not asset then
-        error("Toolchain assets could not be found locally or online " .. version)
-    end
-
-    Utils.inf("Downloading minimal-zephyr-sdk", { asset = asset })
     version = version:gsub("^v", "")
-    Utils.net.archived_asset_download(
-        asset.download_url, install_path, download_path, { name = "zephyr-sdk-" .. version, strip_components = 1 }
-    )
+    local root = "zephyr-sdk-" .. version
+    local name = Utils.platform_create_string(root .. "_{os}-{arch}_minimal{ext}", {
+        override = { ["{ext}"] = Utils.os() == "windows" and ".7z" or ".tar.xz" },
+    })
+    local url = string.format("%s/releases/download/v%s/%s", REPO_URL, version, name)
+    local archive = Utils.fs.join_path(download_path, name)
+    Utils.inf("Downloading minimal-zephyr-sdk", { url = url })
+    local ok, err = Utils.net.download_with_progress(url, archive)
+    if not ok then
+        Utils.fatal("Download failed. Is " .. version .. " released for this platform?", { url = url, err = err })
+    end
+    verify_checksum(version, archive)
+    Utils.net.decompress_strip_components(archive, install_path, root)
     local setup_sh = Utils.fs.join_path(install_path, "setup.sh")
     if not Utils.fs.path_exists(setup_sh, { type = "file" }) then
         Utils.fatal("setup.sh not found after extraction", { sdk_root = setup_sh })
