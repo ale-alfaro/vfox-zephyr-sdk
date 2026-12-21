@@ -1,0 +1,19 @@
+[bootstrap.packages]
+"apt:device-tree-compiler" = "latest"
+"apt:gcc-multilib" = "latest"
+"apt:g++-multilib" = "latest"
+"brew:bash" = { version = "latest", os = "macos" }
+"brew:dtc" = { version = "latest", os = "macos" }
+
+[env]
+HK_MISE = "1"
+
+[tools]
+git-cliff = "latest"
+jactionlint = "latest"
+"cargo:emmylua_check" = "latest"
+"cargo:emmylua_formatter" = "latest"
+shfmt = "latest"
+shellcheck = "latest"
+hk = "latest"
+uv = "latest"

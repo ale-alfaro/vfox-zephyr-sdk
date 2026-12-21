@@ -1,16 +1,37 @@
-amends "package://github.com/jdx/hk/releases/download/v1.18.1/hk@1.18.1#/Config.pkl"
-import "package://github.com/jdx/hk/releases/download/v1.18.1/hk@1.18.1#/Builtins.pkl"
+amends "hk:/Config.pkl"
 
-local linters = new Mapping<String, Step> {
-  ["lua_fmtlint"] {
-    glob = "{hooks,lib}/**/*.lua"
-    check = "mise run lint"
-    fix = "luafmt --write {{files}}"
+import "hk:/Builtins.pkl"
+steps {
+  ["emmylua_check"] {
+        check = "emmylua_check  ."
   }
-  ["actionlint"] {
-    glob = ".github/workflows/*.{yml,yaml}"
-    check = "actionlint {{files}}"
+  ["emmylua_formatter"] {
+        check = "luafmt . --check"
+        fix = "luafmt . --write"
   }
+  ["jactionlint"] = (Builtins.jactionlint) {
+        profiles = List("local")
+  }
+  ["shfmt"] = (Builtins.shfmt)
+  ["shellcheck"] = (Builtins.shellcheck) {
+        check = "shellcheck -x tests/workspace/mise-tasks/tests/utils.sh {{files}}"
+        exclude = List("**/utils.sh")
+  }
+  ["uvlock"] {
+        glob = List("bin/west")
+        check = #"""
+        echo "Checking lock on uv script for {{files}}"
+        uv lock --check --script {{files}} 
+        """#
+        fix = #"""
+        echo "Locking uv script for {{files}}"
+        uv lock --script {{files}} 
+        """#
+  }
+  ["mise-fmt"] = (Builtins.mise)
+  ["mise-lock"] {
+        check = "mise lock --check"
+        fix = "mise lock --upgrade"
+  }
+
 }
-
-steps = linters
