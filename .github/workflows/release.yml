@@ -8,13 +8,19 @@ on:
     paths: [CHANGELOG.md]
   workflow_dispatch:
 
+# Queue releases rather than cancel one mid-publish.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Read version from metadata.lua
@@ -28,7 +34,7 @@ jobs:
           fi
       - name: Render release notes
         if: steps.tag.outputs.exists != 'true'
-        uses: orhun/git-cliff-action@v4
+        uses: orhun/git-cliff-action@a9a95522b26fe6403f7bb24031f21fb573d0f5ff # v4.9.1
         with:
           args: --unreleased --tag v${{ steps.meta.outputs.version }} --strip all
         env:
