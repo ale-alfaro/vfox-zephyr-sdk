@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+#MISE description="gnuaremb test"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=./utils.sh
+source "$MISE_TASK_DIR/utils.sh"
+smoke
+check_toolchain gnuarmemb
