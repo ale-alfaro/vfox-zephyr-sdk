@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+#MISE description="arm test"
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=./utils.sh
+source "$MISE_TASK_DIR/utils.sh"
+
+readarray -t lines <"$PWD/zephyr/VERSION"
+lines=("${lines[@]// /}")
+
+for line in "${lines[@]}"; do
+	[[ -n "$line" ]] && declare "$line"
+done
+
+zephyr_ver="v${VERSION_MAJOR}.${VERSION_MINOR}.${PATCHLEVEL}"
+echo "Zephyr Version: $zephyr_ver"
+[[ "$zephyr_ver" == "$ZEPHYR_VERSION" ]] || {
+	echo "The read zephyr version: $zephyr_ver and the one set in the environment: $ZEPHYR_VERSION do not match"
+	exit 1
+}
+
+tool_version="$MISE_ENV"
+
+{
+	{ [[ "$tool_version" == 'latest' ]] && [[ $zephyr_ver == 'v4.4.0' ]]; } ||
+		{ [[ "$tool_version" == 'lts' ]] && [[ $zephyr_ver == 'v4.0.0' ]]; }
+} || {
+	echo "incompatible toolchain version: $tool_version  ZEPHYR_VERSION: $ZEPHYR_VERSION"
+	exit 1
+}
+smoke
+declare -a toolchain_variants
+[[ "$tool_version" == 'latest' ]] && toolchain_variants=("zephyr/gnu" "zephyr/llvm") || toolchain_variants=("zephyr")
+
+for variant in "${toolchain_variants[@]}"; do
+	check_toolchain "$variant"
+done

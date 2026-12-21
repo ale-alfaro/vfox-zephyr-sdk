@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+#MISE description="west test"
+#MISE env={ ZEPHYR_VERSION= { required = true } }
+# shellcheck source-path=SCRIPTDIR
+# shellcheck source=./utils.sh
+source "$MISE_TASK_DIR/utils.sh"
+mise x -- west config manifest.file "west-${ZEPHYR_VERSION}.yml"
+mise x -- west update -o=--depth=1 --narrow
