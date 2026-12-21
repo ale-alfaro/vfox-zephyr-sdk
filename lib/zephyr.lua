@@ -1,4 +1,4 @@
----@class ZephyrTool
+Utils = Utils or require("utils")
 local M = {}
 
 ---@class M.toolchains: table<string, string>
@@ -10,7 +10,6 @@ local LLVM_MIN_VERSION = "1.0.0"
 -- Installed when the bare `zephyr-sdk` (toolchain) tool is used without any
 -- toolchain option, so a plain install yields a usable GNU cross-compiler
 -- instead of every toolchain (or none).
-local DEFAULT_TARGET = "arm-zephyr-eabi"
 local STORE_KEY = "zephyr_minimal_toolchains"
 
 --- Release versions from the repo's git tags: no GitHub API, so no token and no rate limit.
@@ -37,8 +36,8 @@ end
 ---@param ctx BackendListVersionsCtx
 ---@return string[] versions
 M.list_versions = function(ctx)
-    Utils.validate_ctx(ctx, "list-versions")
-    return Utils.store.fetch_versions(STORE_KEY, fetch_releases)
+    local versions = Utils.store.fetch_versions(STORE_KEY, fetch_releases)
+    return { versions = Utils.semver.sort(versions), aliases = { lts = "0.17.0" } }
 end
 
 --- Raise unless `file` matches its entry in the release's sha256.sum.
@@ -59,10 +58,6 @@ end
 ---@param version      string
 ---@param target       string
 ---@return string
-local function gnu_bin(install_path, version, target)
-    local root = Utils.semver.compare(version, "1.0.0") >= 0 and Utils.fs.join_path(install_path, "gnu") or install_path
-    return Utils.fs.join_path(root, target, "bin")
-end
 
 --- Install a version of the Zephyr SDK toolchain.
 --- 1. Downloads the minimal SDK archive (contains setup.sh + cmake files)
@@ -70,13 +65,13 @@ end
 --- 3. Runs setup.sh to download the target's GNU toolchain, plus the SDK's LLVM with `llvm = true`
 ---@param ctx BackendInstallCtx The mise-provided install path
 function M.install(ctx)
-    Utils.validate_ctx(ctx, "install")
-    local opts = ctx.options or {} ---@as ZephyrSdkToolOptions
-    local version, install_path, download_path = ctx.version, ctx.install_path, ctx.download_path
-    local llvm = tostring(opts.llvm) == "true" -- tool options arrive as strings
-    if llvm and Utils.semver.compare(version, LLVM_MIN_VERSION) < 0 then
-        Utils.fatal("The llvm option requires Zephyr SDK >= " .. LLVM_MIN_VERSION, { version = version })
-    end
+    local version, install_path, download_path, options = ctx.version, ctx.install_path, ctx.download_path, ctx.options
+    Utils.validate("version", version, "string")
+    Utils.validate("install_path", install_path, "string")
+    Utils.validate("download_path", download_path, "string")
+    Utils.validate("opts", options, "table", true)
+    local opts = options or {} ---@as ZephyrSdkToolOptions
+
     version = version:gsub("^v", "")
     local root = "zephyr-sdk-" .. version
     local name = Utils.platform_create_string(root .. "_{os}-{arch}_minimal{ext}", {
@@ -97,33 +92,23 @@ function M.install(ctx)
     end
     Utils.dbg("Running Zephyr SDK setup script", { setup_sh = setup_sh })
     Utils.sh.chmod("+x", setup_sh)
-    local target = opts.target or DEFAULT_TARGET
-    local cmd = string.format("%q -t %s%s", setup_sh, target, llvm and " -l" or "")
-
-    local out = Utils.sh.exec(Utils.strings.split(cmd, " "), { fail = true, timeout = 300 })
+    -- `arm` is shorthand for the registered triple it prefixes, `arm-zephyr-eabi`.
+    -- local cmd = string.format("%q -t %s%s", setup_sh, target, llvm and " -l" or "")
+    local cmd = { setup_sh }
+    if type(opts.target) == 'string' then
+        cmd[#cmd + 1] = '-t'
+        cmd[#cmd + 1] = opts.target
+    end
+    if tostring(opts.llvm) == "true" then
+        if Utils.semver.compare(version, LLVM_MIN_VERSION) < 0 then
+            Utils.fatal("The llvm option requires Zephyr SDK >= " .. LLVM_MIN_VERSION, { version = version })
+        end
+        cmd[#cmd + 1] = "-l"
+    end
+    local out = Utils.sh.exec(cmd, { fail = true, timeout = 300 })
     if out == nil then
         Utils.err("Running  " .. cmd .. " failed")
     end
-    -- The SDK's gdb-py needs a host libpython it never ships; the `gdb-py` tool
-    -- provides a working one under the same name, so drop these to keep PATH unambiguous.
-    local bin = gnu_bin(install_path, version, target)
-    Utils.sh.exec({ "rm", "-f", bin .. "/" .. target .. "-gdb-py", bin .. "/" .. target .. "-gdb-add-index-py" })
 end
 
----@param ctx BackendExecEnvCtx
----@return EnvKey[] env_vars Array of {key, value} tables
-function M.envs(ctx) -- luacheck: no unused args
-    Utils.validate_ctx(ctx, "exec")
-    local opts = ctx.options or {} ---@as ZephyrSdkToolOptions
-    local version, install_dir = ctx.version, ctx.install_path
-    -- Both GNU and LLVM ship inside the SDK root, so Zephyr only needs ZEPHYR_SDK_INSTALL_DIR
-    -- plus the variant. SDK >= 1.0.0 namespaces it as `zephyr/<compiler>`; the default is gnu and
-    -- a build picks the SDK's clang with -DZEPHYR_TOOLCHAIN_VARIANT=zephyr/llvm. Its bin stays
-    -- off PATH so it never shadows a host clang.
-    local variant = Utils.semver.compare(version, "1.0.0") >= 0 and "zephyr/gnu" or "zephyr"
-    return {
-        { key = "ZEPHYR_TOOLCHAIN_VARIANT", value = variant }, { key = "ZEPHYR_SDK_INSTALL_DIR", value = install_dir },
-        { key = "PATH", value = gnu_bin(install_dir, version, opts.target) },
-    }
-end
 return M

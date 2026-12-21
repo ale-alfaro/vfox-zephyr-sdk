@@ -6,7 +6,7 @@ M.http = require("http")
 
 --- Check once whether curl is available in PATH.
 --- Caches the result so we only shell out once per plugin invocation.
----@return boolean
+---@type boolean?
 local _has_curl
 local function has_curl()
     if _has_curl == nil then

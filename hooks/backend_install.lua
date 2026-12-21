@@ -1,13 +1,14 @@
 ---@param ctx BackendInstallCtx
 ---@return BackendInstallResult
 function PLUGIN:BackendInstall(ctx)
-    require("zephyr_sdk")
-    local tool = ZephyrSdk[ctx.tool]
-    if not tool then
-        Utils.err("Could not find tool : ", { tool = ctx.tool, version = ctx.version, install = ctx.install_path })
-        return {}
+    local ok, tool = pcall(require, ctx.tool)
+    if not ok or not tool then
+        error("Tool " .. ctx.tool .. "not found")
     end
-    Utils.dbg("Preparing to install tool: ", { tool = tool, ctx = ctx })
-    tool.install(ctx, ctx.options)
+    if not tool.install then
+        error("Tool has no install function")
+    end
+    require('log').debug("Preparing to install tool: ", ctx.tool)
+    tool.install(ctx)
     return {}
 end

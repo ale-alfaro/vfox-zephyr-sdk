@@ -6,8 +6,9 @@ local M = {
 local cache_ttl = 12 * 60 * 60 -- 12 hours in seconds
 
 local function store_paths(store_name)
-    local json_path = Utils.fs.join_path(RUNTIME.pluginDirPath, string.format("%s_store.json", store_name))
-    local ts_path = Utils.fs.join_path(RUNTIME.pluginDirPath, string.format("%s_store.ts", store_name))
+    local dir = RUNTIME.cacheDirPath or RUNTIME.pluginDirPath
+    local json_path = Utils.fs.join_path(dir, string.format("%s_store.json", store_name))
+    local ts_path = Utils.fs.join_path(dir, string.format("%s_store.ts", store_name))
     return json_path, ts_path
 end
 
@@ -53,6 +54,22 @@ function M.store_table(data, store_name)
     return store_json
 end
 
+local function sort_bundle_ipairs(t)
+    Utils.validate("t", t, "table")
+    ---@cast t table<any, any>
+    local semver = require("semver")
+    -- collect the keys
+    local keys = semver.sort(Utils.tbl_keys(t)) ---@type string[]
+    -- Return the iterator function.
+    local i = 0
+    return function()
+        i = i + 1
+        if keys[i] then
+            return keys[i], t[keys[i]]
+        end
+    end,
+        t
+end
 ---@param store_name string
 ---@param fetch_fn   AssetBundleFetchFn
 ---@return table<Version, ToolchainBundle>?
@@ -80,7 +97,7 @@ local function read_store(store_name, fetch_fn)
             Utils.wrn("Could not fetch bundles online, using the stale cache", { store = store_json })
             return json.decode(Utils.file.read(store_json))
         end
-        for _, bundle in Utils.semver.spairs(bundles) do
+        for _, bundle in sort_bundle_ipairs(bundles) do
             store[bundle.version] = bundle
         end
         Utils.store.store_table(store, store_name)

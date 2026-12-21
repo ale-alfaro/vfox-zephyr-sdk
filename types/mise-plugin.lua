@@ -12,6 +12,7 @@
 ---@field envType       string | nil libc environment type ("gnu" on glibc Linux, "musl" on musl Linux, nil on other platforms)
 ---@field version       string       Runtime version
 ---@field pluginDirPath string       Path to the plugin directory
+---@field cacheDirPath  string | nil Persistent cache directory owned by the plugin, under mise's cache directory
 RUNTIME = {}
 
 ---@deprecated Use RUNTIME.osType instead
@@ -25,6 +26,38 @@ ARCH_TYPE = ""
 ------------------------------------------------------------------------
 -- PLUGIN table & hook method signatures
 ------------------------------------------------------------------------
+
+---@class AvailableVersion
+---@field version     string  Version string
+---@field note?       string  Optional note about the version
+---@field rolling?    boolean If true, this is a rolling release (e.g. "nightly")
+---@field checksum?   string  Checksum for detecting changes in rolling releases
+---@field created_at? string  RFC 3339 release date, e.g. "2026-01-31T12:00:00Z"
+
+---@class AvailableCtx
+---@field args string[] Command-line arguments
+
+---@class PreInstallResult
+---@field version      string                Version string
+---@field url?         string                Download URL
+---@field note?        string                Optional note
+---@field sha256?      string                SHA-256 checksum
+---@field md5?         string                MD5 checksum
+---@field sha1?        string                SHA-1 checksum
+---@field sha512?      string                SHA-512 checksum
+---@field attestation? PreInstallAttestation Optional attestation parameters
+
+---@class PreInstallAttestation
+---@field github_owner?                       string  GitHub repository owner
+---@field github_repo?                        string  GitHub repository name
+---@field github_signer_workflow?             string  GitHub Actions signer workflow
+---@field cosign_sig_or_bundle_path?          string  Path to cosign signature or bundle
+---@field cosign_public_key_path?             string  Path to cosign public key
+---@field cosign_certificate_identity?        string  Exact signer identity (certificate SAN) for keyless cosign
+---@field cosign_certificate_identity_regexp? string  Signer identity pattern for keyless cosign
+---@field cosign_certificate_oidc_issuer?     string  Exact OIDC issuer for keyless cosign
+---@field slsa_provenance_path?               string  Path to SLSA provenance
+---@field slsa_min_level?                     integer Minimum SLSA level
 
 ---@class PreInstallCtx
 ---@field args    string[] Command-line arguments
@@ -45,32 +78,64 @@ ARCH_TYPE = ""
 ---@field key   string Environment variable name
 ---@field value string Environment variable value
 
----@class BackendListToolsCtx
+---@class EnvKeysCtx
+---@field version string                 Installed version
+---@field path    string                 Installation path
+---@field sdkInfo table<string, SdkInfo> SDK info for installed versions
+---@field main    SdkInfo                Main SDK info
+---@field options table                  Plugin options from mise.toml
 
----@class BackendTool
----@field name        string  Name of tool
----@field description string? Description of tool
+---@class ParseLegacyFileCtx
+---@field args                 string[]        Command-line arguments
+---@field filename             string          Basename of the legacy file
+---@field filepath             string          Full path to the legacy file
+---@field getInstalledVersions fun(): string[] Returns list of installed versions
 
----@class BackendToolsResponse
----@field tools BackendTool[] List of available tools
+---@class ParseLegacyFileResult
+---@field version? string Parsed version string
 
----@class BackendListToolsCtx
+---@class MiseEnvCtx
+---@field options table Plugin options from mise.toml
 
----@class BackendListToolsResult: BackendToolsResponse
+---@class MiseEnvResult
+---@field env?         EnvKey[] Environment variables to set
+---@field cacheable?   boolean  Whether the result can be cached (default false)
+---@field watch_files? string[] Files to watch for cache invalidation
+---@field redact?      boolean  Whether env vars should be redacted in output (default false)
+
+---@class MisePathCtx
+---@field options table Plugin options from mise.toml
+
+---@class MiseInstallSatisfiedCtx
+---@field version string Installed version
+---@field path    string Installation path
+---@field options table  Tool options from mise.toml
+
+---@class MiseInstallSatisfiedResult
+---@field satisfied boolean Whether the install matches the request
+---@field reason?   string  Why it does not, shown in debug output
 
 ---@class BackendSearchToolsCtx
----@field query string Search string to look tools with
-
----@class BackendSearchToolsResult : BackendToolsResponse
+---@field query string Query to search tools with
 ---
+---@alias Version string
 ---@class BackendListVersionsCtx
----@field tool     string             Tool name
----@field options? table<string, any> Tool options from the current config
+---@field tool  string Tool name
+
+---@class BackendVersionTableEntry
+---@field version     Version Version string
+---@field created_at? string  RFC 3339 release date, e.g. "2026-01-31T12:00:00Z"
+
+---@alias BackendVersion string | BackendVersionTableEntry
 
 ---@class BackendListVersionsResult
----@field versions(string | { version: string, created_at?: string })[] List of available versions
+---@field versions BackendVersion[]       Available versions, as strings or tables
+---@field aliases  table<string, Version> Version string
 
 ---@class BackendInstallCtx
+---@field tool          string             Tool name
+---@field version       string             Version to install
+---@field install_path  string             Path where the tool should be installed
 ---@field tool          string             Tool name
 ---@field version       string             Version to install
 ---@field install_path  string             Path where the tool should be installed
@@ -82,11 +147,15 @@ ARCH_TYPE = ""
 ---@class BackendExecEnvCtx
 ---@field tool         string             Tool name
 ---@field version      string             Installed version
+---@field tool         string             Tool name
+---@field version      string             Installed version
 ---@field install_path string             Installation path
 ---@field options      table<string, any> Tool options from the current config
 
 ---@class BackendExecEnvResult
----@field env_vars EnvKey[] Environment variables to set
+---@field env_vars     EnvKey[] Environment variables to set
+---@field cacheable?   boolean  false runs the hook every time instead of caching its result (default true)
+---@field watch_files? string[] Files whose changes, including appearing or going away, rerun the hook
 
 ---@class BackendUninstallCtx
 ---@field tool          string             Tool name
@@ -94,10 +163,13 @@ ARCH_TYPE = ""
 ---@field install_path  string             Installation path, still present when the hook runs
 ---@field download_path string             Download path
 ---@field options       table<string, any> Tool options from the current config
+---
+---@class BackendListSearchToolsResult
+---@field tools         ToolDescriptor[]   Available versions, as strings or tables
 
 ---@class Plugin
 ---@field name                 string                                                                    Plugin name
----@field BackendListTools?    fun(self: Plugin, ctx: BackendListToolsCtx): BackendListToolsResult
+---@field BackendListTools?    fun(self: Plugin, ctx: { }): BackendListToolsResult
 ---@field BackendSearchTools?  fun(self: Plugin, ctx: BackendSearchToolsCtx): BackendSearchToolsResult
 ---@field BackendListVersions? fun(self: Plugin, ctx: BackendListVersionsCtx): BackendListVersionsResult
 ---@field BackendListVersions? fun(self: Plugin, ctx: BackendListVersionsCtx): BackendListVersionsResult
@@ -147,14 +219,15 @@ local json = {}
 ---@field mode       string | nil  Octal permission mode string (Unix only, e.g. "755", nil on Windows)
 
 ---@class file
----@field read      fun(path: string): string         Read file contents
----@field exists    fun(path: string): boolean        Check if a file exists
----@field symlink   fun(src: string, dst: string)     Create a symbolic link
----@field join_path fun(...: string): string          Join path components
----@field stat      fun(path: string): FileStat | nil Get file metadata or nil if not found
----@field list      fun(path: string): string[]       List immediate directory entries in sorted order
----@field glob      fun(pattern: string): string[]    List paths matching a glob pattern in sorted order
----@field move      fun(src: string, dst: string)     Move a file or directory
+---@field read      fun(path: string): string                        Read file contents
+---@field exists    fun(path: string): boolean                       Check if a file exists
+---@field symlink   fun(src: string, dst: string)                    Create a symbolic link
+---@field join_path fun(...: string): string                         Join path components
+---@field stat      fun(path: string): FileStat | nil                Get file metadata or nil if not found
+---@field list      fun(path: string): string[]                      List immediate directory entries in sorted order
+---@field glob      fun(pattern: string): string[]                   List paths matching a glob pattern in sorted order
+---@field move      fun(src: string, dst: string)                    Move a file or directory
+---@field remove    fun(path: string, opts?: { recursive: boolean }) Move a file or directory
 local file = {}
 
 -- cmd module ---------------------------------------------------------
@@ -174,6 +247,13 @@ local cmd = {}
 ---@field setenv fun(key: string, val: string) Set an environment variable
 ---@field getenv fun(key: string): string?     Get an environment variable
 local env = {}
+
+-- mise.cache module -------------------------------------------------
+
+---@class mise.cache
+---@field watch_files fun(paths: string[]) Rerun EnvKeys or BackendExecEnv when one of these files changes, appears or goes away
+---@field disable     fun()                Run EnvKeys or BackendExecEnv every time instead of caching the result
+local mise_cache = {}
 
 -- archiver module ----------------------------------------------------
 
