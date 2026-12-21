@@ -26,33 +26,12 @@ function M.check_version(version, constraints)
     return true
 end
 
---- Enumerates key-value pairs of a table, ordered by key using semver sort
----
----@see Based on https://github.com/premake/premake-core/blob/master/src/base/table.lua
----
----      for _, msg in vim.spairs(report) do -- luacheck: ignore
----        return msg
----      end
----    end
----
----@generic T: table, K, V
----@param t T Dict-like table
----@return fun(table: table<K, V>, index?: K): K, V # |for-in| iterator over sorted keys and their values
----@return T
-function M.spairs(t)
-    Utils.validate("t", t, "table")
-    ---@cast t table<any, any>
-    local semver = require("semver")
-    -- collect the keys
-    local keys = semver.sort(Utils.tbl_keys(t)) ---@type string[]
-    -- Return the iterator function.
-    local i = 0
-    return function()
-        i = i + 1
-        if keys[i] then
-            return keys[i], t[keys[i]]
-        end
-    end,
-        t
+M.sort = function(versions)
+    Utils.validate("versions", versions, Utils.islist)
+    table.sort(versions, function(a, b)
+        return Utils.semver.compare(a, b) < 0
+    end)
+    return versions
 end
+
 return M

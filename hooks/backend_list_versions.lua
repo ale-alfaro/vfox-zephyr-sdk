@@ -4,20 +4,20 @@
 ---@param ctx BackendListVersionsCtx
 ---@return BackendListVersionsResult
 function PLUGIN:BackendListVersions(ctx)
-    require("zephyr_sdk")
-    if not ZephyrSdk[ctx.tool] or not ZephyrSdk[ctx.tool].list_versions then
-        Utils.err("Failed to find tool or list_versions function", { ctx = ctx })
-        return { versions = {} }
+    local registry = require("registry")
+    local tool_info = registry[ctx.tool]
+    if not tool_info then
+        error("Tool info " .. ctx.tool .. " not found in registry")
     end
-    local tool = ZephyrSdk[ctx.tool]
-    local versions = require("semver").sort(tool.list_versions(ctx))
-    -- A `created_at` lets mise apply its minimum_release_age check; undated versions stay plain strings.
-    local dates = tool.release_dates and tool.release_dates(ctx) or {}
-    Utils.dbg("Release dates", dates)
-    for i, version in ipairs(versions) do
-        if dates[version] then
-            versions[i] = { version = version, created_at = dates[version] }
-        end
+    if type(tool_info.versions) == 'table' then
+        return { versions = tool_info.versions }
     end
-    return { versions = versions }
+    local ok, tool = pcall(require, tool_info.name)
+    if not ok then
+        error("Tool " .. tool_info.name .. " could not be found in plugin")
+    end
+    if not tool.list_versions then
+        error("Tool has no list_versions function")
+    end
+    return tool.list_versions()
 end

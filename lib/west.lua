@@ -1,15 +1,18 @@
+Utils = Utils or require("utils")
 --- Template for the west shim script.
---- Dependencies are populated by `uv add --script -r requirements.in` at install time.
-local PYTHON_VERSION = "3.12"
+--- Dependencies are populated by `uv add --script -r requirements-west.in` at install time.
+local PYTHON_VERSION = "3.12.4"
+local REQUIRES_PYTHON = string.format('# requires-python = "==%s"', PYTHON_VERSION)
 local WEST_SCRIPT_SHEBANG = [[#!/usr/bin/env -S uv run --script]]
-local WEST_SCRIPT_MAIN = { "from west.app.main import main", "main()" }
+-- The guard matters on macOS: multiprocessing spawns by default and re-imports this script in children.
+local WEST_SCRIPT_MAIN = { "", "from west.app.main import main", "", 'if __name__ == "__main__":', "    main()", "" }
 
 local function edit_west_script(file)
     local edited = { WEST_SCRIPT_SHEBANG }
 
     for _, line in ipairs(Utils.strings.split(Utils.file.read(file), "\n")) do
         if string.find(line, "^#") then
-            edited[#edited + 1] = line
+            edited[#edited + 1] = line:gsub("^# requires%-python = .*", REQUIRES_PYTHON)
         end
     end
     local content = Utils.strings.join(Utils.list_extend(edited, WEST_SCRIPT_MAIN), "\n")
@@ -21,19 +24,15 @@ local function edit_west_script(file)
     fp:close()
     Utils.dbg("wrote to west script", { file = file, content = content })
 end
----@class ZephyrTool
 local M = {}
 
----@return string[] versions
-M.list_versions = function()
-    return { "1.5.0" } --- only supporting newest west version
-end
-
-M.release_dates = function()
-    return Utils.source_dates(M.list_versions(), "lib/west.lua")
+---@param ctx BackendListVersionsCtx
+---@return BackendListVersionsResult
+M.list_versions = function(ctx)
+    return { versions = { "1.5.0" } } --- only supporting newest west version
 end
 --- Generates and installs the west shim script into the mise install path.
---- Uses `uv add --script -r requirements.in` to resolve and inline all
+--- Uses `uv add --script -r requirements-west.in` to resolve and inline all
 --- Python dependencies (including platform markers) at install time.
 ---@param ctx BackendInstallCtx The mise-provided install context
 function M.install(ctx)
@@ -41,18 +40,18 @@ function M.install(ctx)
     local opts = ctx.options or {} ---@as WestToolOptions
     local plugin_west = Utils.fs.join_path(RUNTIME.pluginDirPath, "bin", "west")
     local requirements = {
-        Utils.fs.join_path(RUNTIME.pluginDirPath, "scripts", "requirements.in"),
+        Utils.fs.join_path(RUNTIME.pluginDirPath, "scripts", "requirements-west.in"),
         unpack(Utils.ensure_list(opts.additional_requirements or {})),
     }
     local cmd = require("cmd")
     if not Utils.fs.exists(plugin_west) then
-        local requirement_flags = Utils.strings.join(Utils.list_filter(function(req)
-                if not Utils.fs.exists(req) then
-                    Utils.wrn("Could'nt find requirement ", { req = req })
-                    return false
-                end
-                return true
-            end, requirements), " -r ")
+        local requirement_flags = "-r " .. Utils.strings.join(Utils.list_filter(function(req)
+                    if not Utils.fs.exists(req) then
+                        Utils.wrn("Could'nt find requirement ", { req = req })
+                        return false
+                    end
+                    return true
+                end, requirements), " -r ")
 
         cmd.exec(Utils.strings.join({
                 "uv",
@@ -62,7 +61,7 @@ function M.install(ctx)
                 "--python",
                 PYTHON_VERSION,
             }, " "))
-        -- Let uv resolve deps from requirements.in and write them into the inline metadata
+        -- Let uv resolve deps from requirements-west.in and write them into the inline metadata
         cmd.exec(Utils.strings.join({
                 "uv",
                 "add",
@@ -84,30 +83,32 @@ function M.install(ctx)
             }, " "))
         Utils.inf("Created new plugin west shim based on requiements", { plugin_west = plugin_west })
     end
+    local file = require("file")
     -- Link, not move: the shim is tracked in the plugin, and a rename fails across filesystems.
-    local installation_west = Utils.fs.join_path(install_path, "west")
-    Utils.file.symlink(plugin_west, installation_west)
-    Utils.file.symlink(plugin_west .. ".lock", installation_west .. ".lock")
+    Utils.sh.mkdir(Utils.fs.join_path(install_path, "bin"))
+    local installation_west = Utils.fs.join_path(install_path, "bin", "west")
+    file.symlink(plugin_west, installation_west)
+    file.symlink(plugin_west .. ".lock", installation_west .. ".lock")
     Utils.inf("Linked west shim into installation", { src = plugin_west, dst = installation_west })
 end
 
---- Returns environment variables for the west shim.
----@param ctx BackendExecEnvCtx
----@return EnvKey[] env_vars Array of {key, value} tables
-function M.envs(ctx) -- luacheck: no unused args
-    local install_path = ctx.install_path
-
-    local env_vars = { { key = "PATH", value = install_path } }
-    -- The shim runs via `uv run --script` (PEP 723), so uv must be on PATH at
-    -- runtime. mise's `depends` (metadata.lua) only provides uv to the install
-    -- hook, not at exec time, so resolve the mise-managed uv here and expose it.
-    local uv_dir = Utils.sh.whichdir("uv")
-    if uv_dir then
-        env_vars[#env_vars + 1] = { key = "PATH", value = uv_dir }
-    else
-        Utils.wrn("uv not found; the west shim requires uv at runtime (e.g. `mise use uv`)")
-    end
-    return env_vars
-end
+-- --- Returns environment variables for the west shim.
+-- ---@param ctx BackendExecEnvCtx
+-- ---@return EnvKey[] env_vars Array of {key, value} tables
+-- function M.envs(ctx) -- luacheck: no unused args
+--     local install_path = ctx.install_path
+--
+--     local env_vars = { { key = "PATH", value = install_path } }
+--     -- The shim runs via `uv run --script` (PEP 723), so uv must be on PATH at
+--     -- runtime. mise's `depends` (metadata.lua) only provides uv to the install
+--     -- hook, not at exec time, so resolve the mise-managed uv here and expose it.
+--     local uv_dir = Utils.sh.whichdir("uv")
+--     if uv_dir then
+--         env_vars[#env_vars + 1] = { key = "PATH", value = uv_dir }
+--     else
+--         Utils.wrn("uv not found; the west shim requires uv at runtime (e.g. `mise use uv`)")
+--     end
+--     return env_vars
+-- end
 
 return M
