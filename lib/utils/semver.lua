@@ -26,9 +26,9 @@ function M.check_version(version, constraints)
     return true
 end
 
-M.sort = function(versions)
+M.sort = function (versions)
     Utils.validate("versions", versions, Utils.islist)
-    table.sort(versions, function(a, b)
+    table.sort(versions, function (a, b)
         return Utils.semver.compare(a, b) < 0
     end)
     return versions

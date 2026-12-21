@@ -67,7 +67,7 @@ function M.directory_exists(path)
     end
 end
 
-M.isabspath = function(path)
+M.isabspath = function (path)
     Utils.validate("path", path, "string")
     return Utils.strings.has_prefix(path, "/")
 end

@@ -18,7 +18,7 @@ local STORE_KEY = "zephyr_minimal_toolchains"
 local function fetch_releases()
     local out = Utils.sh.exec({ "git", "ls-remote", "--tags", "--refs", REPO_URL }, {
         timeout = 60,
-        env = { GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_TERMINAL_PROMPT = "0" },
+        env = { GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_TERMINAL_PROMPT = "0" }
     })
     if not out then
         return nil
@@ -35,7 +35,7 @@ end
 
 ---@param ctx BackendListVersionsCtx
 ---@return string[] versions
-M.list_versions = function(ctx)
+M.list_versions = function (ctx)
     local versions = Utils.store.fetch_versions(STORE_KEY, fetch_releases)
     return { versions = Utils.semver.sort(versions), aliases = { lts = "0.17.0" } }
 end
@@ -75,7 +75,7 @@ function M.install(ctx)
     version = version:gsub("^v", "")
     local root = "zephyr-sdk-" .. version
     local name = Utils.platform_create_string(root .. "_{os}-{arch}_minimal{ext}", {
-        override = { ["{ext}"] = Utils.os() == "windows" and ".7z" or ".tar.xz" },
+        override = { ["{ext}"] = Utils.os() == "windows" and ".7z" or ".tar.xz" }
     })
     local url = string.format("%s/releases/download/v%s/%s", REPO_URL, version, name)
     local archive = Utils.fs.join_path(download_path, name)

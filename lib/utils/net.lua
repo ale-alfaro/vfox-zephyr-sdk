@@ -96,7 +96,7 @@ function M.decompress_strip_components(archive_path, install_dir, root_dir)
         Utils.fatal("Failed to move stripped archive into install path", {
             from = stripped,
             to = install_dir,
-            err = rename_err,
+            err = rename_err
         })
     end
     -- Verify the move actually landed rather than trusting os.rename's return

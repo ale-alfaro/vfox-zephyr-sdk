@@ -14,22 +14,22 @@
 local M = {
     ["arm"] = {
         name = "arm",
-        description = "ARM toolchain from GNU Zephyr SDK toolchain",
+        description = "ARM toolchain from GNU Zephyr SDK toolchain"
     },
     ["zephyr-sdk"] = {
         name = "zephyr",
-        description = "Full GNU Zephyr SDK toolchain",
+        description = "Full GNU Zephyr SDK toolchain"
     },
     ["gnuarmemb"] = {
         name = "gnuarmemb",
         description = "The ARM GNU Embedded toolchain compatible with most Zephyr installations",
-        versions = { "16.2.rel1" },
+        versions = { "16.2.rel1" }
     },
     ["west"] = {
         name = "west",
         description = "West - Zephyr's meta tool for working in workspaces",
-        versions = { "1.5.0" },
-    },
+        versions = { "1.5.0" }
+    }
 }
 
 --- Filter a table using a predicate function
@@ -51,9 +51,9 @@ local function tbl_filter(fn, t)
 end
 ---@param key string
 ---@return (ToolDescriptor | ToolDescriptor[])[]
-M.get_matching = function(key)
+M.get_matching = function (key)
     local strings = require('strings')
-    return tbl_filter(function(tool)
+    return tbl_filter(function (tool)
         if strings.has_prefix(t.name, key) then
             return true
         end
