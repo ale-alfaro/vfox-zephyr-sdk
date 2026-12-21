@@ -9,7 +9,6 @@ A [mise](https://mise.jdx.dev/) backend plugin for the [Zephyr SDK](https://gith
   and optional host tools using mise tool options
 - West (`west`) with all the dependencies included
 - GNU ARM Embedded toolchain (`gnuaremb`)
-- GDB with python support baked in to the tool instead of using the systems python version (`gdb-py`)
 
 ### Zephyr-SDK versions provided and Compatibility matrix with Zephyr Release
 
