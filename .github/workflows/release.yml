@@ -43,4 +43,4 @@ jobs:
         if: steps.tag.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ steps.meta.outputs.version }}" --title "v${{ steps.meta.outputs.version }}" --notes-file release-notes.md
+        run: gh release create "v${{ steps.meta.outputs.version }}" --target "${{ github.sha }}" --title "v${{ steps.meta.outputs.version }}" --notes-file release-notes.md
