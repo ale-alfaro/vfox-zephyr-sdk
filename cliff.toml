@@ -67,7 +67,7 @@ commit_parsers = [
     { message = "^style", group = "<!-- 5 -->🎨 Styling" },
     { message = "^test", group = "<!-- 6 -->🧪 Testing" },
     # Release plumbing: the release PR commit and the old manual version bumps.
-    { message = "^chore(\\(release\\))?: ", skip = true },
+    { message = "^chore\\(release\\)|^chore: (release|bump|initial release)", skip = true },
     { message = "^bump", skip = true },
     { message = "^chore\\(deps.*\\)", skip = true },
     { message = "^chore\\(pr\\)", skip = true },

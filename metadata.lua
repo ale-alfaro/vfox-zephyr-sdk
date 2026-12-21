@@ -3,10 +3,9 @@
 -- Documentation: https://mise.jdx.dev/backend-plugin-development.html
 
 PLUGIN = {
-    name = "vfox-zephyr-sdk",
+    name = "zephyr-sdk",
     version = "0.5.0",
-    description = "A mise backend plugin for the Zephyr SDK and West tools fo zephyr-rtos development",
+    description = "A mise backend plugin for Zephyr SDK and other accompanying tools",
     author = "ale-alfaro",
-    depends = { "cmake", "uv" },
-    homepage = "https://ale-alfaro.github.io"
+    depends = { "cmake", "uv" }
 }
