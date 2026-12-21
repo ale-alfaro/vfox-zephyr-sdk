@@ -6,125 +6,34 @@ on:
   pull_request:
     branches: [main, develop]
   workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
 jobs:
   test:
+    timeout-minutes: 60
     strategy:
       matrix:
-        toolchain-family: [arm, gnuarmemb]
-        version: [latest]
-        zephyr: [v4.4.0]
-        llvm: [""]
+        tool_version: [latest, lts]
         os: [ubuntu-latest, macos-latest]
-        include:
-          - {
-              toolchain-family: arm,
-              version: latest,
-              zephyr: v4.4.0,
-              llvm: --llvm,
-              os: ubuntu-latest,
-            }
-          - {
-              toolchain-family: arm,
-              version: latest,
-              zephyr: v4.4.0,
-              llvm: --llvm,
-              os: macos-latest,
-            }
-          - {
-              toolchain-family: arm,
-              version: 0.17.0,
-              zephyr: v3.7.0,
-              llvm: "",
-              os: ubuntu-latest,
-            }
-          - {
-              toolchain-family: arm,
-              version: 0.17.0,
-              zephyr: v3.7.0,
-              llvm: "",
-              os: macos-latest,
-            }
     runs-on: ${{matrix.os}}
-    env:
-      MISE_ENV: ci
-      GITHUB_TOKEN: ${{ github.token }}
-      PLUGIN_NAME: vfox-zephyr-sdk
     steps:
-      - uses: actions/checkout@v7
-        with:
-          path: app
-      # The workspace root becomes the west topdir; the plugin checkout in app/ doubles as the manifest repo.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Bootstrap tools and runner
-        uses: jdx/mise-action@v5
+        uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
         with:
           experimental: true
           bootstrap: true
-          # The plugin's installs are the thing under test; a restored ~/.local/share/mise would skip them.
-          cache: false
-          mise_toml: |
-            [bootstrap.directories."${{ github.workspace }}/.west"]
-            phase = "pre-packages"
+      - run: |
+          hk validate
+          hk check --all --plan
+          hk check --all --github-annotations --no-fail-fast
+      - name: Tests
+        env:
+          MISE_GITHUB_TOKEN: ${{ secrets.github_token }}
+        run: |
 
-            [bootstrap.files."${{ github.workspace }}/.west/config"]
-            content = '''
-            [manifest]
-            path = app
-            file = west.yml
-
-            [zephyr]
-            base = zephyr
-            base-prefer = configfile
-
-            [build]
-            pristine = always
-            generator = Ninja
-            sysbuild = false
-            '''
-
-            [bootstrap.files."${{ github.workspace }}/app/west.yml"]
-            content = '''
-            manifest:
-              remotes:
-                - name: zephyrproject-rtos
-                  url-base: https://github.com/zephyrproject-rtos
-              projects:
-                - name: zephyr
-                  remote: zephyrproject-rtos
-                  revision: ${{ matrix.zephyr }}
-                  clone-depth: 1
-                  import:
-                    name-allowlist:
-                      - cmsis
-                      - cmsis_6
-                      - hal_nordic
-              self:
-                path: app
-            '''
-
-            [bootstrap.packages]
-            "apt:device-tree-compiler" = "latest"
-            "apt:gcc-multilib" = "latest"
-            "apt:g++-multilib" = "latest"
-            "apt:bison" = "latest"
-            "apt:flex" = "latest"
-            "apt:libgmp-dev" = "latest"
-            "apt:libmpfr-dev" = "latest"
-            "apt:libexpat1-dev" = "latest"
-            "apt:libncurses-dev" = "latest"
-
-            [tools]
-            uv = "latest"
-            cmake = "latest"
-            ccache = "latest"
-
-            [tasks.bootstrap]
-            # No --force: a pre-existing plugin means state leaked into the runner, which should fail loudly.
-            run = "mise plugins link vfox-zephyr-sdk app"
-
-      - name: Lua typecheck and linting
-        working-directory: app
-        run: mise run lint
-
-      - name: Test ${{ matrix.toolchain-family }}@${{ matrix.version }} ${{ matrix.llvm }}
-        working-directory: app
-        run: mise run --timeout 20m tests:e2e ${{ matrix.toolchain-family }}@${{ matrix.version }} ${{ matrix.llvm }}
+          mise plugins link test-plugin . 
+          ./tests/run_test.sh ${{ matrix.tool_version }} ${{ runner.temp }}/${{ runner.os }}-plugin-${{ matrix.tool_version }}
