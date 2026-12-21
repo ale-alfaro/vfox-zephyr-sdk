@@ -144,7 +144,7 @@ end
 ---@param message?  string                   message when validation fails
 ---@overload fun(name: string, val: any, validator: Utils.validate.Validator, message: string)
 ---@overload fun(spec: table<string, [any, Utils.validate.Validator, boolean | string]>)
-M.validate = function(name, value, validator, optional, message)
+M.validate = function (name, value, validator, optional, message)
     local err_msg ---@type string?
     if validator then -- Form 1
         -- Check validator as a string first to optimize the common case.
@@ -215,7 +215,7 @@ end
 ---@param fn fun(value: V): any Function
 ---@param t  table<K, V>        Table
 ---@return table<K, any> Table of transformed values
-M.tbl_map = function(fn, t)
+M.tbl_map = function (fn, t)
     local rettab = {}
     for k, v in pairs(t) do
         rettab[k] = fn(v)
@@ -305,7 +305,7 @@ function M.tbl_contains(t, value, opts)
         M.validate("value", value, "callable")
         pred = value
     else
-        pred = function(v)
+        pred = function (v)
             return v == value
         end
     end

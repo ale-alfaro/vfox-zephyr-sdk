@@ -2,7 +2,7 @@ local M = {}
 
 ---@param ctx BackendListVersionsCtx
 ---@return BackendListVersionsResult
-M.list_versions = function(ctx)
+M.list_versions = function (ctx)
     return require('zephyr').list_versions()
 end
 --- Generates and installs the west shim script into the mise install path.

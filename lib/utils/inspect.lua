@@ -26,18 +26,18 @@ local inspect = {
     CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-  ]],
+  ]]
 }
 
 inspect.KEY = setmetatable({}, {
-    __tostring = function()
+    __tostring = function ()
         return "inspect.KEY"
-    end,
+    end
 })
 inspect.METATABLE = setmetatable({}, {
-    __tostring = function()
+    __tostring = function ()
         return "inspect.METATABLE"
-    end,
+    end
 })
 
 local tostring = tostring
@@ -54,21 +54,21 @@ local render
 
 if sbavailable then
     buffnew = stringbuffer.new
-    puts = function(buf, str)
+    puts = function (buf, str)
         buf:put(str)
     end
-    render = function(buf)
+    render = function (buf)
         return buf:get()
     end
 else
-    buffnew = function()
+    buffnew = function ()
         return { n = 0 }
     end
-    puts = function(buf, str)
+    puts = function (buf, str)
         buf.n = buf.n + 1
         buf[buf.n] = str
     end
-    render = function(buf)
+    render = function (buf)
         return table.concat(buf)
     end
 end
@@ -77,7 +77,7 @@ local _rawget
 if rawget then
     _rawget = rawget
 else
-    _rawget = function(t, k)
+    _rawget = function (t, k)
         return t[k]
     end
 end
@@ -103,7 +103,7 @@ local shortControlCharEscapes = {
     ["\r"] = "\\r",
     ["\t"] = "\\t",
     ["\v"] = "\\v",
-    ["\127"] = "\\127",
+    ["\127"] = "\\127"
 }
 local longControlCharEscapes = { ["\127"] = "\127" }
 for i = 0, 31 do
@@ -145,7 +145,7 @@ local defaultTypeOrders = {
     ["table"] = 4,
     ["function"] = 5,
     ["userdata"] = 6,
-    ["thread"] = 7,
+    ["thread"] = 7
 }
 
 local function sortKeys(a, b)
@@ -360,7 +360,7 @@ function inspect.inspect(root, options)
         depth = depth,
         level = 0,
         newline = newline,
-        indent = indent,
+        indent = indent
     }, Inspector_mt)
 
     inspector:putValue(root)
@@ -369,9 +369,9 @@ function inspect.inspect(root, options)
 end
 
 setmetatable(inspect, {
-    __call = function(_, root, options)
+    __call = function (_, root, options)
         return inspect.inspect(root, options)
-    end,
+    end
 })
 
 return inspect

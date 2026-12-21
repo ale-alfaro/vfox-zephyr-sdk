@@ -7,7 +7,7 @@ M._mise_submods = { strings = true, file = true, http = true, cmd = true }
 -- These are for loading runtime modules in the vim namespace lazily.
 setmetatable(M, {
     ---@param t table<any, any>
-    __index = function(t, key)
+    __index = function (t, key)
         if M._submodules[key] then
             t[key] = require("utils." .. key)
             return t[key]
@@ -15,7 +15,7 @@ setmetatable(M, {
             t[key] = require(key)
             return t[key]
         end
-    end,
+    end
 })
 local os_map = { darwin = "macos", linux = "linux", windows = "windows" }
 --- Returns the current OS name lowercased, normalized to Zephyr SDK naming
@@ -54,20 +54,20 @@ local function lua_pattern_escape(value)
     return str.gsub(str:gsub("([%.%(%)%[%]%%%^%$%*%+%-%?])", "%%%1"), "%%", "")
 end
 
-M.platform_create_string = function(template, opts)
+M.platform_create_string = function (template, opts)
     template = lua_pattern_escape(template)
     opts = opts or {}
     local mappings = M.tbl_extend("force", {
         ["{os}"] = M.os(),
         ["{arch}"] = M.arch(),
-        ["{ext}"] = (opts.exttype == "archive") and get_platform_archive_suffix() or get_platform_exe_suffix(),
+        ["{ext}"] = (opts.exttype == "archive") and get_platform_archive_suffix() or get_platform_exe_suffix()
     }, opts.override or {}
     )
     template = string.gsub(template, "({%w+})", mappings)
     return template
 end
 -- Common version string operations
-M.normalize_version = function(version)
+M.normalize_version = function (version)
     -- Remove 'v' prefix if present
     version = version:gsub("^v", "")
 
@@ -79,7 +79,7 @@ end
 ---
 ---@param print_fn? fun(any): any number of objects to be printed each on separate line.
 ---@param ...       any           Any number of objects to be printed each on separate line.
-M.put = function(print_fn, ...)
+M.put = function (print_fn, ...)
     local objects = {}
     local inspect = M.inspect
     -- Not using `{...}` because it removes `nil` input
@@ -95,24 +95,24 @@ M.put = function(print_fn, ...)
     return ...
 end
 ---@param ... any Any number of objects to be printed each on separate line.
-M.err = function(...)
+M.err = function (...)
     M.put(require("log").error, "ERROR: ", ...)
 end
 ---@param ... any Any number of objects to be printed each on separate line.
-M.wrn = function(...)
+M.wrn = function (...)
     M.put(require("log").warn, ...)
 end
 ---@param ... any Any number of objects to be printed each on separate line.
-M.dbg = function(...)
+M.dbg = function (...)
     M.put(require("log").debug, ...)
 end
 ---@param ... any Any number of objects to be printed each on separate line.
-M.inf = function(...)
+M.inf = function (...)
     M.put(require("log").info, ...)
 end
 ---@param msg string Any number of objects to be printed each on separate line.
 ---@param ... any    Any number of objects to be printed each on separate line.
-M.fatal = function(msg, ...)
+M.fatal = function (msg, ...)
     M.err(...)
     error("FATAL:" .. msg)
 end
