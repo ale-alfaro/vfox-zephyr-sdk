@@ -9,9 +9,7 @@ steps {
         check = "luafmt . --check"
         fix = "luafmt . --write"
   }
-  ["jactionlint"] = (Builtins.jactionlint) {
-        profiles = List("local")
-  }
+  ["jactionlint"] = (Builtins.jactionlint)
   ["shfmt"] = (Builtins.shfmt)
   ["shellcheck"] = (Builtins.shellcheck) {
         check = "shellcheck -x tests/workspace/mise-tasks/tests/utils.sh {{files}}"
@@ -33,5 +31,19 @@ steps {
         check = "mise lock --check"
         fix = "mise lock --upgrade"
   }
+}
 
+hooks {
+  ["pre-commit"] {
+    fix = true
+    stash = "git"
+    stage = false
+    fail_on_fix = true
+    steps = steps 
+  }
+ ["commit-msg"] {
+    steps {
+      ["conventional-commit"] = Builtins.check_conventional_commit
+    }
+  }
 }

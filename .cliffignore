@@ -1,0 +1,40 @@
+# Pre-v0.4.0 commits written before this repo adopted conventional commits.
+# git-cliff skips them so require_conventional stays strict for everything newer.
+# Initial commit
+40e6d84d296f01b1a141f99c3b4921d46639915e
+# committing draft
+841e5c0cc7a164ab84d9631cb7f3cbde3b8dc39b
+# [2026-03-25] Added support for 1.0.0 zephyr-sdk
+f02c4f914e83f7730e8527bbc79b9d719f59face
+#  [backend-plugin-migration] Convert from mise tool plugin to backend plugin (#2)
+d1eb2919ed98f89dc85eb99b89cf6615b7a289ed
+# Backend plugin migration (#3)
+4f8b89492d6b4cbecbf0a9151106684c179d18ef
+# WIP
+6d5cc14eec568cf0d2baebed76e65b75b595d169
+# fix(west-versions) fixed west list_versions
+8d283d906c0b5286b657c6ca21d9bfd47febb6ed
+# Feat/west uv script created at install (#5)
+bdf81e011355b0412986a47beb0251e6b7927610
+# Bump to support Mise plugin debs
+721857084c84431a1548a806e61dcb3db82d2463
+# v0.1.0-bugfix/west-pip-requirements-not-added (#7)
+f857c977514dcf7a287d48c2021d9add64dccc8b
+# [toolchain-alias] Added toolchain alias and refactored tests to be more scalable
+0d7e2a0fcec7003a7adb59e6bc090d933fa1526f
+# [ncs-toolchain-alias] added ncs as a toolchain alias with more logic
+5f6b259e324628bb6807079b8367108c35e5fad1
+# bugfix(ncs-toolchain-alias) missing dependency on cbor for west
+ed96c3803ea243c536dbbed565881bd64ab1a25e
+# Adding macos support
+39502d07ba7eac973349fddc17bc97ec4e27346d
+# Update to fetching store
+e44a77d890941ec872dd3151e1d6dbac963c41fb
+# Added pylink-square as a dependency
+97483b1ffe4d5ae8d1a885f6f1be4510899d72c5
+# fix(west-perm-denied) Fixed 'west permission denied error'
+08acd5465d27840676c601ae552cf1d528864f6a
+# Review fixes
+5cef6140313d3da24c7036e3147a7d2c28771f8e
+# hotfix(west-exec-perm) Added exec permission to git tracked file
+63539d511296ad59badb1a667c0706cdf496b39e
