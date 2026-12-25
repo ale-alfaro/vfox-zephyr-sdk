@@ -1,5 +1,5 @@
-Utils = Utils or require("utils")
 --- Template for the west shim script.
+local M = {}
 --- Dependencies are populated by `uv add --script -r requirements-west.in` at install time.
 local PYTHON_VERSION = "3.12.4"
 local REQUIRES_PYTHON = string.format('# requires-python = "==%s"', PYTHON_VERSION)
@@ -7,53 +7,90 @@ local WEST_SCRIPT_SHEBANG = [[#!/usr/bin/env -S uv run --script]]
 -- The guard matters on macOS: multiprocessing spawns by default and re-imports this script in children.
 local WEST_SCRIPT_MAIN = { "", "from west.app.main import main", "", 'if __name__ == "__main__":', "    main()", "" }
 
-local function edit_west_script(file)
-    local edited = { WEST_SCRIPT_SHEBANG }
+--- Filter a table using a predicate function
+---
+---@generic T
+---@param fn fun(value: T): boolean (function) Function
+---@param t  T[]                    (list): list
+---@return T[] : Table of filtered values
+local function list_filter(fn, t)
+    ---@cast t table<any, any>
 
-    for _, line in ipairs(Utils.strings.split(Utils.file.read(file), "\n")) do
-        if string.find(line, "^#") then
-            edited[#edited + 1] = line:gsub("^# requires%-python = .*", REQUIRES_PYTHON)
+    local rettab = {} ---@type table<any, any>
+    for _, entry in ipairs(t) do
+        if fn(entry) then
+            rettab[#rettab + 1] = entry
         end
     end
-    local content = Utils.strings.join(Utils.list_extend(edited, WEST_SCRIPT_MAIN), "\n")
-    local fp = io.open(file, "w")
-    if not fp then
-        error("Could not open file for writing")
+    return rettab
+end
+--- Checks if a table is a list (array-like, indexed by consecutive integers starting from 1).
+---@param t table
+---@return boolean
+local function islist(t)
+    if type(t) ~= "table" then
+        return false
     end
-    fp:write(content)
-    fp:close()
-    Utils.dbg("wrote to west script", { file = file, content = content })
+    local count = 0
+    for _ in pairs(t) do
+        count = count + 1
+    end
+    for i = 1, count do
+        if t[i] == nil then
+            return false
+        end
+    end
+    return true
 end
-local M = {}
 
----@param ctx BackendListVersionsCtx
----@return BackendListVersionsResult
-M.list_versions = function (ctx)
-    return { versions = { "1.5.0" } } --- only supporting newest west version
+--- Extends a list-like table with the values of another list-like table.
+---
+--- NOTE: This mutates dst!
+---
+---@generic T: table
+---@param dst T     List which will be modified and appended to
+---@param src table List from which values will be inserted
+---@return T dst
+local function list_extend(dst, src)
+    for i = 1, #src do
+        table.insert(dst, src[i])
+    end
+    return dst
 end
+
 --- Generates and installs the west shim script into the mise install path.
 --- Uses `uv add --script -r requirements-west.in` to resolve and inline all
 --- Python dependencies (including platform markers) at install time.
 ---@param ctx BackendInstallCtx The mise-provided install context
 function M.install(ctx)
+    ---@type log
+    local log = require("log")
+    ---@type cmd
+    local cmd = require("cmd")
+    ---@type strings
+    local strings = require("strings")
+    ---@type file
+    local file = require("file")
+
     local install_path = ctx.install_path
     local opts = ctx.options or {} ---@as WestToolOptions
-    local plugin_west = Utils.fs.join_path(RUNTIME.pluginDirPath, "bin", "west")
-    local requirements = {
-        Utils.fs.join_path(RUNTIME.pluginDirPath, "scripts", "requirements-west.in"),
-        unpack(Utils.ensure_list(opts.additional_requirements or {}))
-    }
-    local cmd = require("cmd")
-    if not Utils.fs.exists(plugin_west) then
-        local requirement_flags = "-r " .. Utils.strings.join(Utils.list_filter(function (req)
-                    if not Utils.fs.exists(req) then
-                        Utils.wrn("Could'nt find requirement ", { req = req })
+    local requirement_files = { file.join_path(RUNTIME.pluginDirPath, "scripts", "requirements-west.in") }
+    if islist(opts.additional_requirements) then
+        requirement_files = list_extend(requirement_files, opts.additional_requirements)
+    elseif type(opts.additional_requirements) == 'string' then
+        requirement_files[#requirement_files + 1] = opts.additional_requirements
+    end
+    local plugin_west = file.join_path(RUNTIME.pluginDirPath, "bin", "west")
+    if not file.exists(plugin_west) then
+        local requirement_flags = "-r " .. strings.join(list_filter(function (req)
+                    if not file.exists(req) then
+                        log.warn("Could'nt find requirement" .. req)
                         return false
                     end
                     return true
-                end, requirements), " -r ")
+                end, requirement_files), " -r ")
 
-        cmd.exec(Utils.strings.join({
+        cmd.exec(strings.join({
                 "uv",
                 "init",
                 "--script",
@@ -62,53 +99,47 @@ function M.install(ctx)
                 PYTHON_VERSION
             }, " "))
         -- Let uv resolve deps from requirements-west.in and write them into the inline metadata
-        cmd.exec(Utils.strings.join({
+        cmd.exec(strings.join({
                 "uv",
                 "add",
                 "--script",
                 plugin_west,
                 requirement_flags
             }, " "))
-        edit_west_script(plugin_west)
-        cmd.exec(Utils.strings.join({
+        local edited = { WEST_SCRIPT_SHEBANG }
+        local contents = file.read(plugin_west) ---@type string
+        for _, line in ipairs(strings.split(contents, "\n")) do
+            if string.find(line, "^#") then
+                edited[#edited + 1] = line:gsub("^# requires%-python = .*", REQUIRES_PYTHON)
+            end
+        end
+        local content = strings.join(list_extend(edited, WEST_SCRIPT_MAIN), "\n")
+        local fp = io.open(plugin_west, "w")
+        if not fp then
+            error("Could not open file for writing")
+        end
+        fp:write(content)
+        fp:close()
+        log.debug("wrote to west script " .. plugin_west)
+        cmd.exec(strings.join({
                 "uv",
                 "lock",
                 "--script",
                 plugin_west
             }, " "))
-        cmd.exec(Utils.strings.join({
+        cmd.exec(strings.join({
                 "chmod",
                 "+x",
                 plugin_west
             }, " "))
-        Utils.inf("Created new plugin west shim based on requiements", { plugin_west = plugin_west })
+        log.info("Created new plugin west shim based on requiement " .. plugin_west)
     end
-    local file = require("file")
     -- Link, not move: the shim is tracked in the plugin, and a rename fails across filesystems.
-    Utils.sh.mkdir(Utils.fs.join_path(install_path, "bin"))
-    local installation_west = Utils.fs.join_path(install_path, "bin", "west")
+    file.mkdir(file.join_path(install_path, "bin"))
+    local installation_west = file.join_path(install_path, "bin", "west")
     file.symlink(plugin_west, installation_west)
     file.symlink(plugin_west .. ".lock", installation_west .. ".lock")
-    Utils.inf("Linked west shim into installation", { src = plugin_west, dst = installation_west })
+    log.info("Linked west shim " .. plugin_west .. " to " .. installation_west)
 end
-
--- --- Returns environment variables for the west shim.
--- ---@param ctx BackendExecEnvCtx
--- ---@return EnvKey[] env_vars Array of {key, value} tables
--- function M.envs(ctx) -- luacheck: no unused args
---     local install_path = ctx.install_path
---
---     local env_vars = { { key = "PATH", value = install_path } }
---     -- The shim runs via `uv run --script` (PEP 723), so uv must be on PATH at
---     -- runtime. mise's `depends` (metadata.lua) only provides uv to the install
---     -- hook, not at exec time, so resolve the mise-managed uv here and expose it.
---     local uv_dir = Utils.sh.whichdir("uv")
---     if uv_dir then
---         env_vars[#env_vars + 1] = { key = "PATH", value = uv_dir }
---     else
---         Utils.wrn("uv not found; the west shim requires uv at runtime (e.g. `mise use uv`)")
---     end
---     return env_vars
--- end
 
 return M

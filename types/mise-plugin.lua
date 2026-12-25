@@ -129,8 +129,8 @@ ARCH_TYPE = ""
 ---@alias BackendVersion string | BackendVersionTableEntry
 
 ---@class BackendListVersionsResult
----@field versions BackendVersion[]       Available versions, as strings or tables
----@field aliases  table<string, Version> Version string
+---@field versions BackendVersion[] | fun(): BackendVersion[] Available versions, as strings or tables
+---@field aliases? table<string, Version>                     Version string
 
 ---@class BackendInstallCtx
 ---@field tool          string             Tool name
@@ -158,14 +158,14 @@ ARCH_TYPE = ""
 ---@field watch_files? string[] Files whose changes, including appearing or going away, rerun the hook
 
 ---@class BackendUninstallCtx
----@field tool          string             Tool name
----@field version       string             Installed version
----@field install_path  string             Installation path, still present when the hook runs
----@field download_path string             Download path
----@field options       table<string, any> Tool options from the current config
+---@field tool          string                                    Tool name
+---@field version       string                                    Installed version
+---@field install_path  string                                    Installation path, still present when the hook runs
+---@field download_path string                                    Download path
+---@field options       table<string, any>                        Tool options from the current config
 ---
 ---@class BackendListSearchToolsResult
----@field tools         ToolDescriptor[]   Available versions, as strings or tables
+---@field tools         { name: string, description?: string } [] Available versions, as strings or tables
 
 ---@class Plugin
 ---@field name                 string                                                                    Plugin name
@@ -194,9 +194,12 @@ PLUGIN = {}
 ---@field body        string                Response body (only for get, not head)
 
 ---@class http
----@field get           fun(opts: HttpRequestOpts): HttpResponse Send a GET request
----@field head          fun(opts: HttpRequestOpts): HttpResponse Send a HEAD request (no body)
----@field download_file fun(opts: HttpRequestOpts, path: string) Download a file to disk
+---@field get               fun(opts: HttpRequestOpts): HttpResponse                    Send a GET request
+---@field head              fun(opts: HttpRequestOpts): HttpResponse                    Send a HEAD request (no body)
+---@field download_file     fun(opts: HttpRequestOpts, path: string)                    Download a file to disk
+---@field try_get           fun(opts: HttpRequestOpts): HttpResponse?, string?          Send a GET request
+---@field try_head          fun(opts: HttpRequestOpts): HttpResponse?, string?          Send a HEAD request (no body)
+---@field try_download_file fun(opts: HttpRequestOpts, path: string): boolean?, string? Download a file to disk
 local http = {}
 
 -- json module --------------------------------------------------------
@@ -227,7 +230,8 @@ local json = {}
 ---@field list      fun(path: string): string[]                      List immediate directory entries in sorted order
 ---@field glob      fun(pattern: string): string[]                   List paths matching a glob pattern in sorted order
 ---@field move      fun(src: string, dst: string)                    Move a file or directory
----@field remove    fun(path: string, opts?: { recursive: boolean }) Move a file or directory
+---@field remove    fun(path: string, opts?: { recursive: boolean }) Remove a directory. Raises when path is missing or path is a directory and recurses is false.
+---@field mkdir     fun(path: string)                                Create a directory
 local file = {}
 
 -- cmd module ---------------------------------------------------------

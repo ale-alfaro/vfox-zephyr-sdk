@@ -4,17 +4,16 @@
 
 A [mise](https://mise.jdx.dev/) backend plugin for the [Zephyr SDK](https://github.com/zephyrproject-rtos/sdk-ng) toolchain and other companion tools useful for Zephyr development
 
-- Target specific [Zephyr SDK toolchains](#zephyr-sdk-toolchain) (`arm`,`riscv64`, ... etc) or\
-  a generic tool (`toolchain`) that can be customized to have multiple targets\
-  and optional host tools using mise tool options
-- West (`west`) with all the dependencies included
-- GNU ARM Embedded toolchain (`gnuaremb`)
+- `arm`: Zephyr SDK with the `arm-zephyr-eabi` toolchain
+- `zephyr`: Zephyr SDK with the [target of your choice](#other-zephyr-sdk-targets)
+- `gnuarmemb`: [GNU Arm Embedded toolchain](#gnu-arm-embedded)
+- `west`: West with all its dependencies included
 
 ### Zephyr-SDK versions provided and Compatibility matrix with Zephyr Release
 
-The Zepyhr-SDK versions are fetched on-demand from `zephyrproject-rtos/sdk-ng` releases so the versions are always up to date
-with what is released officially by Zephyr. However the plugin provides only `0.17.0` version of the toolchain pre 1.0. You should
-pick the toolchain according to the version of Zephyr in your workspace. Below summary of the [compatiblity matrix](https://docs.google.com/spreadsheets/d/1wzGJLRuR6urTgnDFUqKk7pEB8O6vWu6Sxziw_KROxMA)
+The Zephyr SDK versions are fetched on demand from the `zephyrproject-rtos/sdk-ng` release tags, so they are always up to date
+with what is released officially by Zephyr. The plugin provides `0.17.0` and newer, and `lts` is an alias for `0.17.0`. You should
+pick the toolchain according to the version of Zephyr in your workspace. Below is a summary of the [compatibility matrix](https://docs.google.com/spreadsheets/d/1wzGJLRuR6urTgnDFUqKk7pEB8O6vWu6Sxziw_KROxMA)
 
 | version | 4.4.0 | 4.3.0 | 4.2.0 | 4.1.0 | 4.0.0 |
 | ------- | ----- | ----- | ----- | ----- | ----- |
@@ -45,7 +44,7 @@ zephyr-sdk
 ```sh
 touch mise.local.toml
 mise --env=local use zephyr-sdk:arm@0.17.0 # arm-zephyr-eabi-* tools
-mise --env=local use west # West python package + other required dependencies (`pyelftools`, `intelhex`, ...)
+mise --env=local use zephyr-sdk:west # West python package + other required dependencies (`pyelftools`, `intelhex`, ...)
 ```
 
 3. Build!
@@ -58,15 +57,22 @@ mise exec -- west build -p -b my/awesome/board path/to/your/app
 
 ## Alternative toolchains
 
-### GNU ARM Embedded
+### GNU Arm Embedded
 
 ```sh
-mise use zephyr-sdk:gnuarmemb@15.2.rel1  # ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb
+mise use zephyr-sdk:gnuarmemb@16.2.rel1  # ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb
 ```
 
 `gnuarmemb` is managed independently of the Zephyr SDK: its own download source
-(Arm), version scheme (e.g. `15.2.rel1`), and install path. Any Arm-published
-version works, not just the ones shown by `ls-remote`.
+(Arm), version scheme (e.g. `16.2.rel1`), and install path. Only the latest
+release of each major version is provided:
+
+| major | version     |
+| ----- | ----------- |
+| 16    | `16.2.rel1` |
+| 15    | `15.3.rel2` |
+| 14    | `14.3.rel1` |
+| 13    | `13.3.rel1` |
 
 ### LLVM (Zephyr v4.4.0+ only!)
 
@@ -76,7 +82,7 @@ Add or update your mise toml file:
 "zephyr-sdk:arm" = { version = "latest", llvm = true }
 ```
 
-Or if you havent yet installed the tool change the invocation to:
+Or if you haven't installed the tool yet, change the invocation to:
 
 ```sh
 mise use "zephyr-sdk:arm@1.0.0[llvm=true]"
@@ -90,9 +96,10 @@ mise exec -- west build -p -b my/awesome/board path/to/your/app -- -DZEPHYR_TOOL
 west config --local build.cmake-args -- -DZEPHYR_TOOLCHAIN_VARIANT=zephyr/llvm
 ```
 
-### Multiple Toolchains and LLVM
+### Other Zephyr SDK targets
 
-```bash
-mise install zephyr-sdk:toolchain@0.17.0[toolchains=arm,riscv64]                       # -> arm-zephyr-eabi and riscv64-zephyr-elf 
-mise install zephyr-sdk:toolchain@0.17.0[toolchains=arm,hosttools=true]  # host tools opt in
+Always set `target`, either to a GNU toolchain name such as `riscv64-zephyr-elf` or to `all`:
+
+```toml
+"zephyr-sdk:zephyr" = { version = "latest", target = "riscv64-zephyr-elf" }
 ```
