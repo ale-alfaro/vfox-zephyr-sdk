@@ -1,13 +1,6 @@
 local M = {}
 
----@param ctx BackendListVersionsCtx
----@return BackendListVersionsResult
-M.list_versions = function (ctx)
-    return require('zephyr').list_versions()
-end
---- Generates and installs the west shim script into the mise install path.
---- Uses `uv add --script -r requirements-west.in` to resolve and inline all
---- Python dependencies (including platform markers) at install time.
+--- Installs the Zephyr SDK with only the `arm-zephyr-eabi` GNU toolchain.
 ---@param ctx BackendInstallCtx The mise-provided install context
 function M.install(ctx)
     local patched = ctx

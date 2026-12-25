@@ -4,73 +4,69 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-A mise backend plugin for the Zephyr SDK. It manages installation of Zephyr toolchains (GNU/LLVM), host tools, Nordic NCS bundles, and a `west` CLI shim powered by uv scripts (no venv needed).
+A mise backend plugin for the Zephyr SDK. It installs the Zephyr SDK toolchains (GNU/LLVM), the GNU Arm Embedded toolchain, and a `west` CLI shim powered by uv scripts (no venv needed).
 
 ## Commands
 
 ```bash
-# Lint: emmylua_check at Error level + luafmt --check (config: .emmyrc.json, .luafmt.toml)
-mise run lint
-hk check                 # same, via hk; `hk fix` formats with luafmt
+# Lint (steps in hk.pkl)
+hk check                 # `hk fix` also formats
 
-# Test
-mise run smoke_test      # quick: lists versions + runs tool commands from tests/tools.txt
-mise run integration_test  # full: west init + west build with a real Zephyr sample
-mise run ci              # lint + smoke_test + integration_test
+# Full tests: installs every tool and builds Zephyr samples in a temporary, isolated mise setup.
+# Downloads several GB.
+export MISE_GITHUB_TOKEN=$(mise token github --raw)
+tests/run_test_local.sh    # latest and lts
+tests/run_test.sh latest   # one version: latest | lts
 
-# Local plugin testing (link, clear cache, then install/use)
-mise plugin link --force zephyr-sdk-test .
+# Local plugin testing
+mise plugin link --force test-plugin .
 mise cache clear
-mise install zephyr-sdk-test:arm-zephyr-eabi@0.17.0
-mise x zephyr-sdk-test:west@0.17.0 -- west --version
+mise ls-remote test-plugin:arm
+MISE_DEBUG=1 mise install test-plugin:arm@0.17.0
 
-# Debug logging
-MISE_DEBUG=1 mise install zephyr-sdk-test:west@0.17.0
+# Open a release PR
+mise run release:new --dry-run
 ```
 
-CI tasks and the Lua tooling (`cargo:emmylua_check`, `cargo:emmylua_formatter`) are defined in `mise.ci.toml`.
+`run_test.sh` runs the tasks in `tests/workspace/mise-tasks/tests/` against `tests/workspace/mise.{latest,lts}.toml`. They cover `west`, `arm` and `gnuarmemb` (`latest` only), not `zephyr`.
 
 ## Lua Runtime
 
-The plugin runs under **gopher-lua (Lua 5.1)**, not standard Lua 5.4. This affects available builtins and standard library. `.emmyrc.json` pins the checker to `Lua5.1`.
+The plugin runs under mise's embedded **Lua 5.1**, not Lua 5.4. `.emmyrc.json` pins the checker to `Lua5.1`.
 
 ## Architecture
 
-### Hook-based plugin model
+### Hooks
 
-Mise calls three hooks in `hooks/`:
-- `backend_list_versions.lua` -- returns available versions for a tool
-- `backend_install.lua` -- downloads and installs the requested tool+version
-- `backend_exec_env.lua` -- sets environment variables (PATH, ZEPHYR_SDK_INSTALL_DIR, etc.)
+Mise calls the hooks in `hooks/`:
+- `backend_list_tools.lua`, `backend_search_tools.lua` -- list the tools in the registry
+- `backend_list_versions.lua` -- returns the registry entry's `versions`
+- `backend_install.lua` -- runs `require(ctx.tool).install(ctx)`
+- `backend_exec_env.lua` -- sets PATH, `ZEPHYR_SDK_INSTALL_DIR`, `GNUARMEMB_TOOLCHAIN_PATH`, etc.
 
-Each hook dispatches to the appropriate tool module via `ZephyrSdk[tool_name]`.
+### Tools
 
-### Tool registry with lazy loading
+`lib/registry.lua` describes each tool and its versions (a static table or a function), and normalizes OS/arch names. Each key must match a `lib/<key>.lua` module exporting `install(ctx)`:
+- `zephyr` -- Zephyr SDK: minimal archive plus its `setup.sh`. Requires the `target` option; `llvm = true` adds LLVM (SDK >= 1.0.0)
+- `arm` -- `zephyr` with the target fixed to `arm-zephyr-eabi`
+- `gnuarmemb` -- GNU Arm Embedded toolchain from Arm
+- `west` -- the west shim
 
-`lib/zephyr_sdk.lua` is the central registry. It uses a metatable `__index` to lazy-load tool modules on first access. Alias mapping:
-- `"arm"`, `"aarch64"`, etc. -> `lib/toolchain.lua` (option `llvm = true` adds the SDK's LLVM to the same install)
-- `"west"` -> `lib/west.lua`
-- `"ncs"` -> `lib/ncs_toolchain.lua`
-
-Each tool module exports `list_versions()`, `install(ctx)`, and `envs(ctx)`.
+List static versions oldest first: mise resolves `latest` to the last one.
 
 ### Mise-provided globals and modules
 
-Four globals are injected by the mise runtime (declared in `.emmyrc.json`):
-- `PLUGIN` -- plugin metadata from `metadata.lua`
-- `RUNTIME` -- mise runtime context
-- `Utils` -- utility library (loaded from `lib/utils/`)
-- `ZephyrSdk` -- the tool registry
+Mise injects the globals `PLUGIN` (from `metadata.lua`) and `RUNTIME`.
 
-Mise also provides these via `require`: `cmd`, `http`, `json`, `archiver`, `file`, `log`.
+Use its built-in modules via `require` before writing helpers: `cmd`, `http`, `json`, `archiver`, `file`, `log`, `semver`, `strings`, `checksum`. `log` functions don't format tables, so pass strings.
 
 ### Version caching
 
-`lib/utils/store.lua` caches version data to JSON files with a 12-hour TTL to avoid excessive GitHub/Artifactory API calls.
+`lib/store.lua` caches the Zephyr SDK version list to a JSON file with a 12-hour TTL.
 
 ### West shim (PEP 723)
 
-`lib/west.lua` generates a Python uv script with inline metadata (`# /// script` block). Dependencies are resolved at runtime by uv -- no virtualenv needed. The generated shim is placed in the install path and made executable.
+`bin/west` is a tracked uv script with inline dependency metadata, resolved by uv at runtime. `lib/west.lua` symlinks it into the install path, and regenerates it from `scripts/requirements-west.in` only if it is missing.
 
 ## Code Style
 
